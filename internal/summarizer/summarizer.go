@@ -46,36 +46,10 @@ func New(seg segment.Segmenter, model *nnmodel.Model, shingle bool, filter []str
 
 // Summarize generates a summary of expected length from content.
 func (s *Summarizer) Summarize(content string, expectedLength float64, title string) string {
-	terms := s.splitToTerms(content)
-	var sentences [][]string
-
+	sentences := s.summaryCandidates(s.splitToTerms(content), expectedLength)
 	var spacesTitle string
 	if title != "" {
 		spacesTitle = strings.Join(s.seg.Cut(strings.TrimSpace(title)), " ")
-	}
-
-	for x := 0; x < len(terms); x++ {
-		for y := 0; y < len(terms[x]); y++ {
-			if s.shingle {
-				var sentence []string
-				cuSize := 0
-				maxCovered := y
-				for z := y; z < len(terms[x]); z++ {
-					cuSize += len(terms[x][z])
-					if z > y && float64(cuSize) > expectedLength {
-						break
-					}
-					sentence = append(sentence, terms[x][z]...)
-					maxCovered = z
-				}
-				sentences = append(sentences, sentence)
-				if maxCovered >= len(terms[x])-1 {
-					break
-				}
-			} else {
-				sentences = append(sentences, terms[x][y])
-			}
-		}
 	}
 
 	if len(sentences) == 0 {
@@ -147,6 +121,50 @@ func (s *Summarizer) Summarize(content string, expectedLength float64, title str
 		remaining = append(remaining, r.idx)
 	}
 
+	selectIndex := selectSummarySentences(remaining, baseScore, graph, lens, expectedLength, lambda)
+
+	sort.Ints(selectIndex)
+	var selectSentences []string
+	for _, i := range selectIndex {
+		selectSentences = append(selectSentences, strings.Join(sentences[i], ""))
+	}
+	ret := strings.Join(selectSentences, "...")
+	for _, rule := range summaryClearRules {
+		ret = rule.re.ReplaceAllString(ret, rule.rep)
+	}
+	return ret
+}
+
+func (s *Summarizer) summaryCandidates(terms [][][]string, expectedLength float64) [][]string {
+	var sentences [][]string
+	for x := 0; x < len(terms); x++ {
+		for y := 0; y < len(terms[x]); y++ {
+			if s.shingle {
+				var sentence []string
+				cuSize := 0
+				maxCovered := y
+				for z := y; z < len(terms[x]); z++ {
+					cuSize += len(terms[x][z])
+					if z > y && float64(cuSize) > expectedLength {
+						break
+					}
+					sentence = append(sentence, terms[x][z]...)
+					maxCovered = z
+				}
+				sentences = append(sentences, sentence)
+				if maxCovered >= len(terms[x])-1 {
+					break
+				}
+			} else {
+				sentences = append(sentences, terms[x][y])
+			}
+		}
+	}
+
+	return sentences
+}
+
+func selectSummarySentences(remaining []int, baseScore map[int]float64, graph [][]float64, lens []int, expectedLength, lambda float64) []int {
 	var selectIndex []int
 	summarySize := 0
 	for len(remaining) > 0 {
@@ -176,16 +194,7 @@ func (s *Summarizer) Summarize(content string, expectedLength float64, title str
 		}
 	}
 
-	sort.Ints(selectIndex)
-	var selectSentences []string
-	for _, i := range selectIndex {
-		selectSentences = append(selectSentences, strings.Join(sentences[i], ""))
-	}
-	ret := strings.Join(selectSentences, "...")
-	for _, rule := range summaryClearRules {
-		ret = rule.re.ReplaceAllString(ret, rule.rep)
-	}
-	return ret
+	return selectIndex
 }
 
 func (s *Summarizer) splitToTerms(content string) [][][]string {
