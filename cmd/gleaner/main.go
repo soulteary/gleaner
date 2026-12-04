@@ -29,28 +29,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 
-	url := *urlFlag
-	htmlPath := *htmlFlag
-	size := *sizeFlag
-	remaining := fs.Args()
-
-	if url == "" && htmlPath == "" && len(remaining) >= 1 {
-		if strings.HasPrefix(remaining[0], "http://") || strings.HasPrefix(remaining[0], "https://") {
-			url = remaining[0]
-		} else {
-			htmlPath = remaining[0]
-		}
-	}
-	if url != "" && len(remaining) >= 2 {
-		if n, err := strconv.Atoi(remaining[1]); err == nil {
-			size = n
-		}
-	}
-	if htmlPath != "" && len(remaining) >= 2 {
-		if n, err := strconv.Atoi(remaining[1]); err == nil {
-			size = n
-		}
-	}
+	url, htmlPath, size := resolveInput(*urlFlag, *htmlFlag, *sizeFlag, fs.Args())
 
 	if url == "" && htmlPath == "" {
 		fmt.Fprintln(stderr, "usage: gleaner [-url URL|-html file] [-size N] [-shingle] [-json]")
@@ -103,6 +82,22 @@ func run(args []string, stdout, stderr io.Writer) int {
 	fmt.Fprintf(stdout, "summary: %s\n", article.Summary)
 	fmt.Fprintf(stdout, "content:\n%s\n", article.Content)
 	return 0
+}
+
+func resolveInput(url, htmlPath string, size int, remaining []string) (string, string, int) {
+	if url == "" && htmlPath == "" && len(remaining) >= 1 {
+		if strings.HasPrefix(remaining[0], "http://") || strings.HasPrefix(remaining[0], "https://") {
+			url = remaining[0]
+		} else {
+			htmlPath = remaining[0]
+		}
+	}
+	if (url != "" || htmlPath != "") && len(remaining) >= 2 {
+		if n, err := strconv.Atoi(remaining[1]); err == nil {
+			size = n
+		}
+	}
+	return url, htmlPath, size
 }
 
 func init() {

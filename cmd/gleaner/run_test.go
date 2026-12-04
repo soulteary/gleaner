@@ -115,6 +115,22 @@ func TestRunURL(t *testing.T) {
 	}
 }
 
+func TestRunURLFetchFailure(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Error(w, "unavailable", http.StatusServiceUnavailable)
+	}))
+	defer server.Close()
+	t.Setenv("GLEANER_BLOCK_PRIVATE_URLS", "false")
+
+	var stdout, stderr bytes.Buffer
+	if code := run([]string{"-url", server.URL}, &stdout, &stderr); code != 1 {
+		t.Fatalf("code=%d stderr=%q", code, stderr.String())
+	}
+	if stdout.Len() != 0 || stderr.Len() == 0 {
+		t.Fatalf("expected only an error message; stdout=%q stderr=%q", stdout.String(), stderr.String())
+	}
+}
+
 func TestRunURLPositional(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte(testHTML))
